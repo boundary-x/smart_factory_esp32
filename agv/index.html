@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>자동차 스튜디오 · boundaryX</title><meta name="description" content="ESP32 자동차의 장애물 회피, 라인 주행, 12키 원격 제어를 한 곳에서."><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><a class="brand" href="./"><b>b×</b><strong>boundaryX</strong><span>자동차 스튜디오</span></a><button id="guide">준비 가이드 ↗</button></header>
+<main>
+ <nav class="steps" aria-label="진행 단계"><span id="step1" class="current">01 기기 연결</span><i></i><span id="step2">02 모드 선택</span><i></i><span id="step3">03 주행 제어</span></nav>
+ <div id="message" role="status" aria-live="polite">자동차에 전용 코드를 저장한 뒤 연결해 주세요.</div>
+ <section id="connection" class="hero">
+  <div><p class="eyebrow">ROBOT CAR STUDIO</p><h1>작은 자동차,<br>세 가지 주행 방법.</h1><p class="intro">센서로 길을 찾고, 장애물을 피하고,<br>내 손으로 자유롭게 조종해 보세요.</p>
+   <div class="connect-box"><span class="dot"></span><div><strong>ESP_CAR</strong><small id="support">블루투스 연결을 기다리고 있어요</small></div></div>
+   <button class="primary" id="connect">블루투스 기기 연결 <span>→</span></button><button class="text-button" id="demo">기기 없이 화면 체험하기</button>
+   <p class="fine">노트북의 Chrome·Edge에서 열어 주세요.<br>전용 main.py가 필요합니다. 준비 가이드에서 내려받을 수 있어요.</p>
+  </div>
+  <div class="hero-art" aria-label="메카넘휠 자동차의 센서와 이동 방향을 나타낸 그림" role="img"><div class="orbit o1"></div><div class="orbit o2"></div><div class="beam"></div><span class="art-label laser">LASER · 거리 감지</span><div class="car"><i class="wheel w1"></i><i class="wheel w2"></i><i class="wheel w3"></i><i class="wheel w4"></i><div class="bumper">● ● ● ● ●</div><div class="board">ESP32<br><small>boundaryX</small></div><span class="car-arrow">↑</span></div><span class="art-label wheels">MECANUM · 모든 방향으로</span><div class="art-caption"><b>감지 → 판단 → 움직임</b><span>코드가 실제 움직임이 되는 순간</span></div></div>
+ </section>
+ <section id="workspace" hidden>
+  <div class="workspace-head"><div><p class="eyebrow" id="sessionLabel">CONNECTED DEVICE</p><h1 id="deviceName">ESP_CAR</h1></div><div class="connection-actions"><span class="pill" id="connectionBadge">연결됨</span><button id="disconnect">연결 해제</button></div></div>
+  <section id="selection"><div class="section-head"><div><h2>어떻게 달려볼까요?</h2><p>모드를 선택하고 속도를 조절해 보세요.</p></div><span class="subtle">3가지 주행 모드</span></div><div id="modeCards" class="mode-grid"></div></section>
+  <section id="control" hidden><button id="back" class="text-button">← 다른 모드 선택</button><div class="control-head"><div><p id="modeTag" class="eyebrow"></p><h2 id="modeTitle"></h2><p id="modeDescription"></p></div><span id="runBadge" class="pill neutral">정지</span></div>
+   <div class="control-grid"><div class="panel settings"><p class="eyebrow">DRIVE SETTINGS</p><h3>나에게 맞는 속도</h3><div id="sliders"></div><div id="avoidOptions" hidden><label for="threshold">장애물 감지 거리 <output id="thresholdValue">20 cm</output></label><input id="threshold" type="range" min="5" max="80" value="20"><div class="range-labels"><span>가까이 · 5 cm</span><span>멀리 · 80 cm</span></div><p class="hint">물체가 이 거리 안에 들어오면 정지 후 우회전합니다. 5 cm 더 멀어지면 다시 전진합니다.</p></div><div id="lineOptions" hidden><label class="check"><input id="crossStop" type="checkbox" checked> 5개 센서가 모두 검은색이면 정지</label><p class="hint">선이 없으면 전진합니다. 정지 후에는 시작 버튼으로 다시 출발하세요.</p></div><p class="hint setting-note">속도는 0~100입니다. 주행 중 설정을 바꾸면 먼저 정지하고 새 설정을 적용합니다.</p></div>
+   <div class="panel driving"><div id="remotePanel"><div class="section-head"><h3>12키 컨트롤러</h3><span class="subtle">누르는 동안 이동</span></div><div class="keypad" id="keypad"></div><p class="hint">버튼에서 손을 떼면 정지합니다.<br>키보드 1~9 · Q=10 · W=11 · E=12 · Space=정지</p></div><div id="autoPanel" hidden><div id="autoIcon" class="auto-icon"></div><h3 id="autoTitle">센서 주행 준비</h3><p id="autoHelp"></p><button id="start" class="primary">주행 시작 →</button></div><button id="stop" class="stop">■ 정지 <small>SPACE</small></button><p id="driveStatus" role="status">모드를 선택해 주세요.</p></div></div>
+  </section>
+  <section class="telemetry panel"><div><p class="eyebrow">LIVE SENSORS</p><h3>자동차가 보고 있는 것</h3><span id="sensorAge" class="subtle">센서 데이터 대기</span></div><div class="distance"><span>앞쪽 거리</span><strong id="distance">—</strong><small>cm</small></div><div class="line-display"><span>라인센서 <small>왼쪽 → 오른쪽</small></span><div id="lineDots"></div><small>● 검은색 감지 / OUT5 · 4 · 3 · 2 · 1</small></div></section>
+  <p id="demoNote" class="demo-note" hidden>화면 체험 중입니다. 표시되는 센서값은 예시이며 실제 자동차로 명령을 보내지 않습니다.</p>
+ </section>
+</main><footer><span>ESP32 WROOM · 스마트팩토리 실습</span><a href="downloads/esp32-car-studio.zip" download>ESP32 코드 다운로드 ↓</a></footer>
+<dialog id="guideDialog"><button class="close" id="closeGuide" aria-label="가이드 닫기">닫기 ×</button><p class="eyebrow">GET READY</p><h2>자동차를 연결하기 전에</h2><ol><li><a href="downloads/esp32-car-studio.zip" download>ESP32 코드 묶음</a>을 다운로드하고 압축을 풉니다.</li><li>Thonny에서 기존 main.py를 백업한 뒤, 묶음의 모든 .py 파일을 ESP32에 저장합니다.</li><li>자동차 바퀴를 들어 올린 상태에서 main.py를 실행합니다. OLED에는 ESP_CAR가 표시됩니다.</li><li>이 페이지를 Chrome·Edge에서 열고 블루투스 기기 목록의 ESP_CAR를 선택합니다.</li><li>주행 모드를 선택하고 속도를 설정합니다. 자동 주행은 시작 버튼, 원격 제어는 키패드를 사용합니다.</li></ol><p>라인센서: OUT1~5 = GPIO 5, 16, 18, 19, 23<br>거리센서·OLED: SDA 21 / SCL 22</p><p class="hint">원격 제어와 라인 주행은 거리센서가 없어도 사용할 수 있습니다. 장애물 회피는 유효한 거리 측정이 필요합니다. 화면을 벗어나거나 연결이 끊기면 정지합니다.</p><a href="downloads/사용방법.md" download>자세한 사용 방법 내려받기 ↗</a></dialog>
+<script type="module" src="app.mjs"></script></body></html>

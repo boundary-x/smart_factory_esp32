@@ -3,6 +3,7 @@ from machine import Pin, I2C
 from servo import Servo
 from arm_ble import ArmBLE
 from arm_motion import ArmMotion, decode_move, angle_hex
+from arm_oled import draw_dashboard
 
 
 class Arm:
@@ -111,23 +112,20 @@ class Arm:
     def draw_oled(self):
         if self.oled is None:
             return
-        b, s, e, g = [int(a + 0.5) for a in self.motion.angles]
         status = "HOLD"
+        progress = None
         if self.motion.active:
             elapsed = ticks_diff(ticks_ms(), self.motion.started)
             status = "MOVE" if elapsed < self.motion.duration else "WAIT"
+            progress = min(100, elapsed * 100 / self.motion.duration)
+        elif self.motion.job and self.motion.last_done == self.motion.job:
+            progress = 100
         try:
-            self.oled.fill(0)
-            self.oled.text("ESP_ARM", 0, 0)
-            self.oled.text("BLE:" + ("ON " if self.radio.connected() else "OFF") + " " + status, 0, 12)
-            self.oled.text("CMD B:{:3d} S:{:3d}".format(b, s), 0, 26)
-            self.oled.text("    E:{:3d} G:{:3d}".format(e, g), 0, 38)
-            self.oled.text("JOB:" + (self.motion.job or "----"), 0, 52)
-            self.oled.show()
+            draw_dashboard(self.oled, self.radio.connected(), self.motion.angles,
+                           status, self.motion.job, progress)
         except OSError as error:
             print("OLED 오류:", error)
             self.oled = None
 
     def stop(self):
         self.motion.stop()
-
