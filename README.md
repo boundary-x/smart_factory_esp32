@@ -11,7 +11,7 @@ MG995와 MG90S의 실제 각도 피드백은 없습니다. 완료는 명령 궤�
 ## 설치
 
 1. downloads/esp32-arm-studio.zip을 풉니다.
-2. main.py, servo.py, arm_ble.py, arm_motion.py, arm_runtime.py를 ESP32에 함께 저장합니다.
+2. main.py, servo.py, arm_ble.py, arm_motion.py, arm_runtime.py, ssd1306.py를 ESP32에 함께 저장합니다.
 3. main.py 실행 후 모두 90도로 시작합니다. 웹앱에서 ESP_ARM에 연결합니다.
 4. 기존 저장 포지션을 사용할 수 있습니다. 이동 시간은 0.5~10초입니다.
 5. 속도·가속도 제한은 arm_motion.py의 MAX_SPEED와 MAX_ACCELERATION에서 조절합니다. 제한 때문에 이동 시간이 늘어나면 웹앱에 실제 계획 시간이 표시됩니다.
@@ -42,3 +42,8 @@ Nordic UART Service: 6e400001-b5a3-f393-e0a9-e50e24dcca9e
 ## 검증
 
 패킷 길이, 버전 확인, 작업번호 상관관계, 완료 전 대기, 중지, 오류 응답 및 속도·가속도 제한을 모의 테스트했습니다. 실제 ESP32·서보모터의 움직임은 하드웨어에서 확인해야 합니다.
+
+## OLED
+
+SDA21 / SCL22 / 0x3C / 128×64. 이름 ESP_ARM, BLE 연결, MOVE·WAIT·HOLD 상태, 현재 출력 각도, 작업번호를 0.5초마다 표시합니다. CMD는 실측이 아닌 출력 각도입니다. OLED가 없거나 통신에 실패해도 로봇팔 제어는 계속됩니다.
+

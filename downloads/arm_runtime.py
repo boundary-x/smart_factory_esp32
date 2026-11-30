@@ -1,4 +1,5 @@
 from time import ticks_ms, ticks_diff
+from machine import Pin, I2C
 from servo import Servo
 from arm_ble import ArmBLE
 from arm_motion import ArmMotion, decode_move, angle_hex
@@ -12,10 +13,20 @@ class Arm:
         for servo in self.servos:
             servo.write(90)
         self.radio = ArmBLE()
+        self.oled = None
+        try:
+            from ssd1306 import SSD1306_I2C
+            i2c = I2C(0, sda=Pin(21), scl=Pin(22), freq=400000)
+            if 0x3C in i2c.scan():
+                self.oled = SSD1306_I2C(128, 64, i2c, addr=0x3C)
+        except (OSError, ImportError) as error:
+            print("OLED 연결 확인:", error)
         self.buffer = b""
         self.last_contact = ticks_ms()
         self.last_update = ticks_ms()
         self.last_report = ticks_ms()
+        self.last_display = ticks_ms()
+        self.draw_oled()
         print("ESP_ARM / protocol V2 / 90,90,90,90")
 
     def tick(self):
@@ -92,6 +103,31 @@ class Arm:
             self.last_report = now
             if self.motion.active and self.motion.job:
                 self.radio.send("U" + self.motion.job + angle_hex(self.motion.angles) + "\n")
+        # 화면은 0.5초마다 갱신합니다. 이동 시간은 ticks_ms로 계산합니다.
+        if ticks_diff(now, self.last_display) >= 500:
+            self.last_display = now
+            self.draw_oled()
+
+    def draw_oled(self):
+        if self.oled is None:
+            return
+        b, s, e, g = [int(a + 0.5) for a in self.motion.angles]
+        status = "HOLD"
+        if self.motion.active:
+            elapsed = ticks_diff(ticks_ms(), self.motion.started)
+            status = "MOVE" if elapsed < self.motion.duration else "WAIT"
+        try:
+            self.oled.fill(0)
+            self.oled.text("ESP_ARM", 0, 0)
+            self.oled.text("BLE:" + ("ON " if self.radio.connected() else "OFF") + " " + status, 0, 12)
+            self.oled.text("CMD B:{:3d} S:{:3d}".format(b, s), 0, 26)
+            self.oled.text("    E:{:3d} G:{:3d}".format(e, g), 0, 38)
+            self.oled.text("JOB:" + (self.motion.job or "----"), 0, 52)
+            self.oled.show()
+        except OSError as error:
+            print("OLED 오류:", error)
+            self.oled = None
 
     def stop(self):
         self.motion.stop()
+
