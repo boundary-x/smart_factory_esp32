@@ -1,11 +1,21 @@
-import {JOINTS,validPose,packet,generateCode,Transport,validMoveTime,moveSmooth} from './core.mjs?v=20261130';
+import {ArmLink} from './arm-link.mjs?v=20261130v2';
+import {JOINTS,validPose,packet,generateCode,Transport,validMoveTime,moveSmooth} from './core.mjs?v=20261130v2';
 const $=id=>document.getElementById(id);
 const storageKey='boundaryx-arm-studio-v1';
 let angles={b:90,s:90,e:90,g:90},poses=[],device=null,connected=false,connecting=false;
 let playing=false,runId=0,waitTimer=null,finishWait=null,manualPending=null,manualBusy=false,code='';
 const transport=new Transport();
 let moveTime=2,lastCommanded={b:90,s:90,e:90,g:90};
-function totalTime(){$('totalTime').textContent='약 '+poses.reduce((sum,p)=>sum+p.wait+moveTime,0).toFixed(1)+'초';}
+let notifyCharacteristic=null,heartbeatBusy=false;
+const armLink=new ArmLink(send,a=>{lastCommanded={...a};if(playing)setAngles(a);},ms=>{
+  $('playStatus').textContent += ` · ESP32 이동 ${(ms/1000).toFixed(1)}초 / 완료 대기`;
+});
+setInterval(async()=>{
+ if(!connected||heartbeatBusy||document.hidden)return;
+ heartbeatBusy=true;
+ try{await send('H\n');}catch(error){transmissionError(error);}finally{heartbeatBusy=false;}
+},400);
+function totalTime(){$('totalTime').textContent='약 '+poses.reduce((sum,p)=>sum+p.wait+moveTime+0.3,0).toFixed(1)+'초';}
 function showMoveTime(){$('moveTime').value=moveTime;$('moveTimeValue').textContent=moveTime.toFixed(1)+'초';totalTime();}
 function pause(ms){return new Promise(resolve=>{finishWait=resolve;waitTimer=setTimeout(()=>{finishWait=null;resolve();},ms);});}
 
@@ -91,12 +101,13 @@ $('savePose').onclick=()=>{
 $('repeat').onchange=save;
 $('moveTime').oninput=()=>{const n=Number($('moveTime').value);if(playing||!validMoveTime(n))return;moveTime=n;showMoveTime();save();};
 function stop(message='재생 중지 · 마지막 목표 자세를 유지합니다.'){
-  runId++;playing=false;manualPending=null;transport.cancel();
+  runId++;playing=false;manualPending=null;transport.cancel();armLink.cancel();
+  if(connected)send('X\n').catch(error=>transmissionError(error));
   clearTimeout(waitTimer);if(finishWait){finishWait();finishWait=null;}
   $('playStatus').textContent=message;
   document.querySelectorAll('.pose.active').forEach(el=>el.classList.remove('active'));updateButtons();
 }
-function disconnected(){connected=false;transport.disconnect();stop('연결 해제 · 마지막 목표 자세를 유지합니다.');notice('ESP32 연결이 끊겼습니다. 다시 연결한 뒤 재생하세요.',true);}
+function disconnected(){connected=false;armLink.disconnect();transport.disconnect();stop('연결 해제 · 마지막 목표 자세를 유지합니다.');notice('ESP32 연결이 끊겼습니다. 다시 연결한 뒤 재생하세요.',true);}
 $('connect').onclick=async()=>{
   if(connected){device.gatt.disconnect();return;}
   if(!navigator.bluetooth){notice('이 브라우저는 Web Bluetooth를 지원하지 않습니다. 노트북의 Chrome 또는 Edge에서 열어주세요.',true);return;}
@@ -107,22 +118,27 @@ $('connect').onclick=async()=>{
     const server=await candidate.gatt.connect();
     const service=await server.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
     const c=await service.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
-    device=candidate;transport.connect(c);connected=true;manualPending=null;
+        device=candidate;transport.connect(c);manualPending=null;
+    notifyCharacteristic=await service.getCharacteristic('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
+    notifyCharacteristic.addEventListener('characteristicvaluechanged',event=>armLink.receive(new TextDecoder().decode(event.target.value)));
+    await notifyCharacteristic.startNotifications();
+    await armLink.connect();
+    connected=true;
     candidate.addEventListener('gattserverdisconnected',()=>{if(device===candidate)disconnected();},{once:true});
-    notice('ESP32가 연결되었습니다. 재생은 마지막 전송 각도(처음에는 모두 90°)에서 시작합니다. 보드를 재시작했다면 이 페이지도 새로고침하세요.');
-  }catch(error){if(candidate?.gatt.connected)candidate.gatt.disconnect();notice(error.name==='NotFoundError'?'연결할 기기를 선택하지 않았습니다.':'연결 실패: '+error.message,true);}
+    notice('V2 연결 완료. ESP32가 가속·감속 이동을 처리하고 완료 응답을 보내면 다음 포지션으로 넘어갑니다.');
+  }catch(error){armLink.disconnect();transport.disconnect();connected=false;if(candidate?.gatt.connected)candidate.gatt.disconnect();notice(error.name==='NotFoundError'?'연결할 기기를 선택하지 않았습니다.':'연결 실패: '+error.message,true);}
   finally{connecting=false;updateButtons();}
 };
 async function send(text){
   let timeout;
   try{
     const sent=await Promise.race([transport.write(text),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('전송 응답이 없습니다. ESP32 연결을 확인하세요.')),5000);})]);
-    if(sent){const v=text.trim().slice(1).split(',').map(Number);lastCommanded={b:v[0],s:v[1],e:v[2],g:v[3]};$('lastPacket').textContent=text.trim();$('lastSent').textContent=new Date().toLocaleTimeString('ko-KR')+' · 전송 완료';}
+    if(sent&&!/^[HQV]/.test(text)){if(text.startsWith('P')){const v=text.trim().slice(1).split(',').map(Number);lastCommanded={b:v[0],s:v[1],e:v[2],g:v[3]};}$('lastPacket').textContent=text.trim();$('lastSent').textContent=new Date().toLocaleTimeString('ko-KR')+' · 전송 완료';}
     return sent;
   }finally{clearTimeout(timeout);}
 }
 function transmissionError(error){
-  manualPending=null;stop('전송 실패 · 재생을 중지했습니다.');
+  connected=false;armLink.disconnect();manualPending=null;stop('전송 실패 · 재생을 중지했습니다.');
   if(device?.gatt.connected)device.gatt.disconnect();
   connected=false;transport.disconnect();updateButtons();notice(error.message,true);
 }
@@ -139,6 +155,7 @@ async function play(preview){
     await transport.tail.catch(()=>{});
     if(id!==runId)return;
     transport.cancel();
+    if(!preview)await send('X\n');
     do{
       for(let i=0;i<sequence.length;i++){
         if(id!==runId)return;
@@ -146,9 +163,9 @@ async function play(preview){
         document.querySelectorAll('.pose').forEach((el,n)=>el.classList.toggle('active',n===i));
         $('playStatus').textContent=`${preview?'화면 미리보기':'로봇 재생'} · ${i+1}/${sequence.length} ${pose.name}`;
         $('progress').style.width=((i+1)/sequence.length*100)+'%';
-        const moved=await moveSmooth(from,pose.angles,moveTime,{
-          active:()=>id===runId,write:async a=>preview?true:send(packet(a)),display:setAngles,pause
-        });
+        const moved=preview ? await moveSmooth(from,pose.angles,moveTime,{
+          active:()=>id===runId,write:async()=>true,display:setAngles,pause
+        }) : await armLink.move(pose.angles,moveTime);
         if(!moved||id!==runId)return;
         $('playStatus').textContent+=' · 도착 후 대기';
         await pause(pose.wait*1000);
@@ -180,3 +197,5 @@ document.querySelectorAll('.close-dialog').forEach(b=>b.onclick=()=>b.closest('d
 window.addEventListener('pagehide',()=>{stop();if(device?.gatt.connected)device.gatt.disconnect();});
 load();showMoveTime();updateControls();renderPoses();
 if(poses.length)$('playStatus').textContent=`저장된 포지션 ${poses.length}개를 불러왔습니다.`;
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop('화면을 벗어나 재생을 중지했습니다.');});
