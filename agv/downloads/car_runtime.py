@@ -5,6 +5,7 @@ from motor import Motor
 from line import LineSensor
 from car_control import CarControl
 from car_ble import CarBLE
+from car_oled import draw_dashboard
 
 
 class Car:
@@ -104,14 +105,10 @@ class Car:
             self.radio.send("D" + distance + "\n")
             if self.oled:
                 try:
-                    self.oled.fill(0)
-                    self.oled.text("ESP_CAR", 0, 0)
-                    self.oled.text("BLE: ON" if self.radio.connected() else "BLE: OFF", 0, 12)
-                    self.oled.text(("REMOTE", "LINE", "AVOID")[self.control.mode], 0, 24)
-                    self.oled.text(self.control.reason, 64, 24)
-                    self.oled.text("LINE " + bits, 0, 38)
-                    self.oled.text("DIST " + distance + " cm", 0, 52)
-                    self.oled.show()
+                    draw_dashboard(
+                        self.oled, self.radio.connected(), self.control.mode,
+                        self.control.reason, action[2], lines,
+                        self.distance if fresh else None, self.control.threshold)
                 except OSError:
                     self.oled = None
 
