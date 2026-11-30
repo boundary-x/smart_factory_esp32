@@ -7,10 +7,26 @@ export const JOINTS = [
 export function validAngles(a) { return a && JOINTS.every(j => Number.isInteger(a[j.key]) && a[j.key]>=j.min && a[j.key]<=j.max); }
 export function validPose(p) {return p && typeof p.name==='string' && p.name.length<=60 && validAngles(p.angles) && Number.isFinite(p.wait) && p.wait>=0.2 && p.wait<=30;}
 export function packet(a) {if(!validAngles(a)) throw Error('각도 범위를 확인하세요.'); return 'P'+JOINTS.map(j=>String(a[j.key]).padStart(3,'0')).join(',')+'\n';}
-export function generateCode(poses, repeat=false) {
+export function validMoveTime(n){return Number.isFinite(n)&&n>=0.5&&n<=10;}
+export function interpolate(from,to,t){
+  t=Math.max(0,Math.min(1,t));const smooth=t*t*(3-2*t);
+  return Object.fromEntries(JOINTS.map(j=>[j.key,Math.round(from[j.key]+(to[j.key]-from[j.key])*smooth)]));
+}
+export async function moveSmooth(from,to,seconds,{active,write,display,pause}){
+  const steps=Math.ceil(seconds/0.05);
+  for(let step=1;step<=steps;step++){
+    if(!active())return false;
+    const next=interpolate(from,to,step/steps);
+    if(!await write(next)||!active())return false;
+    display(next);await pause(seconds*1000/steps);
+  }
+  return active();
+}
+export function generateCode(poses, repeat=false, moveTime=2) {
+  if(!validMoveTime(moveTime))throw Error('이동 시간은 0.5~10초로 설정하세요.');
   if(!poses.length || !poses.every(validPose)) throw Error('올바른 포지션을 먼저 저장하세요.');
   const lines = poses.map(p => `    (${JOINTS.map(j=>p.angles[j.key]).join(', ')}, ${p.wait}),  # ${p.name.replace(/[\r\n\u2028\u2029]/g,' ')}`);
-  return `# 로봇팔 스튜디오에서 만든 자세 시퀀스\n# servo.py를 ESP32에 함께 저장하세요.\n# 집게: 90도 닫힘 / 180도 열림\nfrom servo import Servo\nfrom time import sleep\n\nbase = Servo(32, "MG995")\nshoulder = Servo(33, "MG995")\nelbow = Servo(25, "MG995")\ngripper = Servo(26, "MG90S")\n\n# 베이스, 어깨, 팔꿈치, 집게, 대기 시간(초)\npositions = [\n${lines.join('\n')}\n]\n\nindex = 0\n\nwhile index < len(positions):\n    b, s, e, g, wait = positions[index]\n\n    base.write(b)\n    shoulder.write(s)\n    elbow.write(e)\n    gripper.write(g)\n    sleep(wait)\n\n    index = index + 1\n${repeat?'\n    if index == len(positions):\n        index = 0\n':''}`;
+  return `# 로봇팔 스튜디오에서 만든 자세 시퀀스\n# servo.py를 ESP32에 함께 저장하세요.\n# 집게: 90도 닫힘 / 180도 열림\nfrom servo import Servo\nfrom time import sleep\n\nbase = Servo(32, "MG995")\nshoulder = Servo(33, "MG995")\nelbow = Servo(25, "MG995")\ngripper = Servo(26, "MG90S")\n\n# 베이스, 어깨, 팔꿈치, 집게, 대기 시간(초)\npositions = [\n${lines.join('\n')}\n]\n\n# 시작 자세는 모두 90도입니다.\nbase.write(90)\nshoulder.write(90)\nelbow.write(90)\ngripper.write(90)\ncurrent_b = current_s = current_e = current_g = 90\nsleep(1)\nmove_time = ${moveTime}\nsteps = ${Math.ceil(moveTime / 0.02)}\nindex = 0\n\nwhile index < len(positions):\n    b, s, e, g, wait = positions[index]\n\n    step = 1\n    while step <= steps:\n        ratio = step / steps\n        smooth = ratio * ratio * (3 - 2 * ratio)\n        base.write(current_b + (b - current_b) * smooth)\n        shoulder.write(current_s + (s - current_s) * smooth)\n        elbow.write(current_e + (e - current_e) * smooth)\n        gripper.write(current_g + (g - current_g) * smooth)\n        sleep(move_time / steps)\n        step = step + 1\n\n    current_b, current_s, current_e, current_g = b, s, e, g\n    sleep(wait)\n\n    index = index + 1\n${repeat?'\n    if index == len(positions):\n        index = 0\n':''}`;
 }
 // A single writer avoids concurrent GATT operations. Cancel drops queued commands.
 export class Transport {

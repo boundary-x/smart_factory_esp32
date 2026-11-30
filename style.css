@@ -3,3 +3,6 @@
 
 .range-labels,.pose-angles,.wait-label,.pose-actions button{font-size:.875rem}
 
+
+.motion-setting{padding:14px 16px;background:#f3f6fc;border-radius:12px;margin-bottom:14px}.motion-setting>div{display:flex;justify-content:space-between;gap:12px}.motion-setting label{font-size:.875rem;font-weight:700}.motion-setting output{font-weight:700;color:#3261e9}.motion-setting input{width:100%;margin:12px 0 4px;accent-color:#3261e9}.motion-labels{font-size:.75rem;color:#66738b}.motion-setting .micro{margin:8px 0 0}
+
